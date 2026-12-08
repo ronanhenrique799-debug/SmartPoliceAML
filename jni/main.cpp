@@ -1,12 +1,11 @@
 #include <mod/amlmod.h>
 #include <mod/logger.h>
-#include <mod/config.h>
 #include <cmath>
 #include <cstdint>
 #include <vector>
 #include <algorithm>
 
-MYMODCFG(net.rnz.smartpolice, Smart Police AI, 1.0, RNZ)
+MYMOD(net.rnz.smartpolice, Smart Police AI, 1.0, RNZ)
 
 // ==========================================================
 // ESTRUTURAS BASICAS DA ENGINE (RENDERWARE / GTA SA)
@@ -33,28 +32,26 @@ static uintptr_t pGTASA = 0;
 static void* hGTASA = nullptr;
 
 using fnFindPlayerPed = void* (*)(int playerIndex);
-using fnFindPlayerVehicle = void* (*)(int playerIndex, bool bIncludeRemote);
 using fnSetAcquaintance = void (*)(int acquaintanceType, int pedType, int targetPedType);
 using fnGiveWeapon = void (*)(void* ped, int weaponType, unsigned int ammo, bool likeUnused);
 using fnSetCurrentWeapon = void (*)(void* ped, int weaponType);
 using fnGetWeaponInfo = void* (*)(int weaponType, signed char skill);
 
 static fnFindPlayerPed FindPlayerPed = nullptr;
-static fnFindPlayerVehicle FindPlayerVehicle = nullptr;
 static fnSetAcquaintance CPedType_SetAcquaintance = nullptr;
 static fnGiveWeapon CPed_GiveWeapon = nullptr;
 static fnSetCurrentWeapon CPed_SetCurrentWeapon = nullptr;
 static fnGetWeaponInfo CWeaponInfo_GetWeaponInfo = nullptr;
 
 // ==========================================================
-// CONFIGURACOES (SmartPolice.ini)
+// PARAMETROS TATICOS DA POLICIA
 // ==========================================================
-static bool g_AttackGroveAllies = true;
-static bool g_SquadFormations = true;
-static bool g_AmbushLogic = true;
-static bool g_SmartLoadout = true;
-static float g_AmbushLookahead = 32.0f;
-static float g_SquadRadius = 45.0f;
+static const bool g_AttackGroveAllies = true;
+static const bool g_SquadFormations = true;
+static const bool g_AmbushLogic = true;
+static const bool g_SmartLoadout = true;
+static const float g_AmbushLookahead = 32.0f;
+static const float g_SquadRadius = 45.0f;
 
 // Controle de estado e lista de policiais ativos no quadro
 static uint32_t g_TickCounter = 0;
@@ -120,7 +117,7 @@ static void ApplyPoliceAlliesHostility()
     if (!g_AttackGroveAllies || !CPedType_SetAcquaintance) return;
 
     // PedType 6 = COP | PedType 8 = GROVE | PedType 15 = MISSION1 (aliados de scripts)
-    // Acquaintance 4 = HATE (odeia / ataca automaticamente)
+    // Acquaintance 4 = HATE (ataca automaticamente)
     CPedType_SetAcquaintance(4, 6, 8);
     CPedType_SetAcquaintance(4, 6, 15);
 }
@@ -284,15 +281,6 @@ extern "C" void OnModLoad()
 {
     logger->SetTag("SmartPoliceAML");
 
-    // Ordem correta do config.h do AML 2.0: (chave, valorPadrao, secao)
-    g_AttackGroveAllies = cfg->GetBool("AttackGroveAllies", true, "Tactics");
-    g_SquadFormations   = cfg->GetBool("SquadFormations", true, "Tactics");
-    g_AmbushLogic       = cfg->GetBool("AmbushLogic", true, "Tactics");
-    g_SmartLoadout      = cfg->GetBool("SmartLoadout", true, "Tactics");
-    g_AmbushLookahead   = cfg->GetFloat("AmbushLookahead", 32.0f, "Tactics");
-    g_SquadRadius       = cfg->GetFloat("SquadRadius", 45.0f, "Tactics");
-    cfg->Save();
-
     pGTASA = aml->GetLib("libGTASA.so");
     hGTASA = aml->GetLibHandle("libGTASA.so");
 
@@ -303,7 +291,6 @@ extern "C" void OnModLoad()
     }
 
     FindPlayerPed             = reinterpret_cast<fnFindPlayerPed>(aml->GetSym(hGTASA, "_Z13FindPlayerPedi"));
-    FindPlayerVehicle         = reinterpret_cast<fnFindPlayerVehicle>(aml->GetSym(hGTASA, "_Z17FindPlayerVehicleib"));
     CPedType_SetAcquaintance  = reinterpret_cast<fnSetAcquaintance>(aml->GetSym(hGTASA, "_ZN8CPedType15SetAcquaintanceEi8ePedTypei"));
     CPed_GiveWeapon           = reinterpret_cast<fnGiveWeapon>(aml->GetSym(hGTASA, "_ZN4CPed10GiveWeaponE11eWeaponTypejb"));
     CPed_SetCurrentWeapon     = reinterpret_cast<fnSetCurrentWeapon>(aml->GetSym(hGTASA, "_ZN4CPed16SetCurrentWeaponE11eWeaponType"));
