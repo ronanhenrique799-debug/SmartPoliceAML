@@ -14,13 +14,25 @@ jobs:
 
       - name: Baixar headers oficiais do AML 2.0
         run: |
-          git clone --depth 1 https://github.com/AndroidModLoader/ModTemplate.git sdk_tmp
-          if [ -d "sdk_tmp/mod" ]; then
-            cp -r sdk_tmp/mod jni/mod
-          elif [ -d "sdk_tmp/jni/mod" ]; then
-            cp -r sdk_tmp/jni/mod jni/mod
-          fi
-          rm -rf sdk_tmp
+          export GIT_TERMINAL_PROMPT=0
+          for repo in \
+            "https://github.com/AndroidModLoader/AML_Template.git" \
+            "https://github.com/AndroidModLoader/GTASA_ModTemplate.git" \
+            "https://github.com/AndroidModLoader/AndroidModLoader.git"; do
+            if git clone --depth 1 "$repo" sdk_tmp 2>/dev/null; then
+              if [ -d "sdk_tmp/mod" ]; then
+                cp -r sdk_tmp/mod jni/mod
+                rm -rf sdk_tmp
+                break
+              elif [ -d "sdk_tmp/jni/mod" ]; then
+                cp -r sdk_tmp/jni/mod jni/mod
+                rm -rf sdk_tmp
+                break
+              fi
+              rm -rf sdk_tmp
+            fi
+          done
+          ls -la jni/mod
 
       - name: Compilar .so com Android NDK
         run: |
