@@ -119,7 +119,7 @@ static void ApplyPoliceAlliesHostility()
 {
     if (!g_AttackGroveAllies || !CPedType_SetAcquaintance) return;
 
-    // PedType 6 = COP | PedType 8 = GROVE (GANG2) | PedType 15 = MISSION1 (aliados de scripts)
+    // PedType 6 = COP | PedType 8 = GROVE | PedType 15 = MISSION1 (aliados de scripts)
     // Acquaintance 4 = HATE (odeia / ataca automaticamente)
     CPedType_SetAcquaintance(4, 6, 8);
     CPedType_SetAcquaintance(4, 6, 15);
@@ -132,14 +132,12 @@ static void UpgradePoliceWeapons()
 {
     if (!CWeaponInfo_GetWeaponInfo) return;
 
-    // Armas usadas pela policia: 22 (Colt45), 25 (Shotgun), 29 (MP5), 31 (M4)
     const int copWeapons[] = {22, 25, 29, 31};
     for (int wep : copWeapons)
     {
         void* info = CWeaponInfo_GetWeaponInfo(wep, 1);
         if (!info) continue;
 
-        // Aumenta alcance de trava/tiro e precisao mantendo estabilidade
         float* targetRange = reinterpret_cast<float*>(reinterpret_cast<uintptr_t>(info) + 0x08);
         float* weaponRange = reinterpret_cast<float*>(reinterpret_cast<uintptr_t>(info) + 0x0C);
         if (*targetRange > 5.0f && *targetRange < 85.0f) *targetRange += 15.0f;
@@ -156,7 +154,6 @@ static void ProcessTacticalSquads(void* playerPed, int wantedLevel)
 
     CVector playerPos = GetEntityPosition(playerPed);
 
-    // Calcula velocidade/direcao aproximada do jogador para prever emboscadas
     if (g_HasLastPos)
     {
         g_PlayerVelocity.x = playerPos.x - g_LastPlayerPos.x;
@@ -174,10 +171,8 @@ static void ProcessTacticalSquads(void* playerPed, int wantedLevel)
         dir.y = g_PlayerVelocity.y / speed;
     }
 
-    // Vetor perpendicular (esquerda/direita) para flanqueamento em grupo
     CVector side = {-dir.y, dir.x, 0.0f};
 
-    // Ponto previsto de emboscada adiante da rota do jogador
     CVector ambushPoint = {
         playerPos.x + dir.x * g_AmbushLookahead,
         playerPos.y + dir.y * g_AmbushLookahead,
@@ -192,7 +187,6 @@ static void ProcessTacticalSquads(void* playerPed, int wantedLevel)
         CVector copPos = GetEntityPosition(cop);
         float distToPlayer = Distance2D(copPos, playerPos);
 
-        // Ignora policiais muito longe para nao bugar streaming
         if (distToPlayer > 140.0f || distToPlayer < 1.5f) continue;
 
         // 1. Arsenal inteligente conforme estrelas de procurado
@@ -200,28 +194,27 @@ static void ProcessTacticalSquads(void* playerPed, int wantedLevel)
         {
             if (wantedLevel >= 3)
             {
-                int heavyWep = (squadIndex % 2 == 0) ? 31 : 29; // M4 e MP5
+                int heavyWep = (squadIndex % 2 == 0) ? 31 : 29;
                 CPed_GiveWeapon(cop, heavyWep, 999, false);
                 CPed_SetCurrentWeapon(cop, heavyWep);
             }
             else if (distToPlayer < 22.0f)
             {
-                CPed_GiveWeapon(cop, 25, 120, false); // Shotgun em curta distancia
+                CPed_GiveWeapon(cop, 25, 120, false);
                 CPed_SetCurrentWeapon(cop, 25);
             }
             else
             {
-                CPed_GiveWeapon(cop, 29, 300, false); // MP5 em media distancia
+                CPed_GiveWeapon(cop, 29, 300, false);
                 CPed_SetCurrentWeapon(cop, 29);
             }
         }
 
         // 2. Emboscada e agrupamento tatico (flanqueamento em esquadrao)
-        int role = squadIndex % 3; // 0 = frente/emboscada, 1 = flanco esquerdo, 2 = flanco direito
+        int role = squadIndex % 3;
 
         if (g_AmbushLogic && wantedLevel >= 2 && speed > 0.35f && role == 0 && distToPlayer > 48.0f && distToPlayer < 115.0f)
         {
-            // Reposiciona levemente o batedor para interceptar adiante da rota fora do corpo a corpo
             CVector interceptPos = {
                 ambushPoint.x + side.x * 6.0f,
                 ambushPoint.y + side.y * 6.0f,
@@ -231,7 +224,6 @@ static void ProcessTacticalSquads(void* playerPed, int wantedLevel)
         }
         else if (g_SquadFormations && distToPlayer > 12.0f && distToPlayer < g_SquadRadius)
         {
-            // Evita que todos corram empilhados na mesma linha (abre formacao lateral)
             float lateralShift = (role == 1) ? -0.45f : ((role == 2) ? 0.45f : 0.0f);
             if (lateralShift != 0.0f)
             {
@@ -270,7 +262,6 @@ DECL_HOOKv(CGame_Process)
 
     g_TickCounter++;
 
-    // Executa a cada 30 frames (~0.5s) para manter FPS alto e zero travamento
     if ((g_TickCounter % 30) == 0)
     {
         ApplyPoliceAlliesHostility();
@@ -278,12 +269,10 @@ DECL_HOOKv(CGame_Process)
         void* playerPed = FindPlayerPed ? FindPlayerPed(0) : nullptr;
         if (playerPed)
         {
-            // Estima nivel de procurado ativo pela presenca de policiais em combate
             int estimatedWanted = (g_ActiveCops.size() >= 6) ? 3 : ((g_ActiveCops.size() >= 2) ? 2 : 1);
             ProcessTacticalSquads(playerPed, estimatedWanted);
         }
 
-        // Limpa lista de policiais para coletar apenas os ativos no proximo ciclo
         g_ActiveCops.clear();
     }
 }
@@ -295,13 +284,13 @@ extern "C" void OnModLoad()
 {
     logger->SetTag("SmartPoliceAML");
 
-    // Carrega/cria configuracoes em /Android/data/com.rockstargames.gtasa/configs/SmartPolice.ini
-    g_AttackGroveAllies = cfg->GetBool("Tactics", "AttackGroveAllies", true);
-    g_SquadFormations   = cfg->GetBool("Tactics", "SquadFormations", true);
-    g_AmbushLogic       = cfg->GetBool("Tactics", "AmbushLogic", true);
-    g_SmartLoadout      = cfg->GetBool("Tactics", "SmartLoadout", true);
-    g_AmbushLookahead   = cfg->GetFloat("Tactics", "AmbushLookahead", 32.0f);
-    g_SquadRadius       = cfg->GetFloat("Tactics", "SquadRadius", 45.0f);
+    // Ordem correta do config.h do AML 2.0: (chave, valorPadrao, secao)
+    g_AttackGroveAllies = cfg->GetBool("AttackGroveAllies", true, "Tactics");
+    g_SquadFormations   = cfg->GetBool("SquadFormations", true, "Tactics");
+    g_AmbushLogic       = cfg->GetBool("AmbushLogic", true, "Tactics");
+    g_SmartLoadout      = cfg->GetBool("SmartLoadout", true, "Tactics");
+    g_AmbushLookahead   = cfg->GetFloat("AmbushLookahead", 32.0f, "Tactics");
+    g_SquadRadius       = cfg->GetFloat("SquadRadius", 45.0f, "Tactics");
     cfg->Save();
 
     pGTASA = aml->GetLib("libGTASA.so");
@@ -320,8 +309,8 @@ extern "C" void OnModLoad()
     CPed_SetCurrentWeapon     = reinterpret_cast<fnSetCurrentWeapon>(aml->GetSym(hGTASA, "_ZN4CPed16SetCurrentWeaponE11eWeaponType"));
     CWeaponInfo_GetWeaponInfo = reinterpret_cast<fnGetWeaponInfo>(aml->GetSym(hGTASA, "_ZN11CWeaponInfo13GetWeaponInfoE11eWeaponTypea"));
 
-    void* symCopProcess  = aml->GetSym(hGTASA, "_ZN7CCopPed14ProcessControlEv");
-    void* symGameProcess = aml->GetSym(hGTASA, "_ZN5CGame7ProcessEv");
+    uintptr_t symCopProcess  = aml->GetSym(hGTASA, "_ZN7CCopPed14ProcessControlEv");
+    uintptr_t symGameProcess = aml->GetSym(hGTASA, "_ZN5CGame7ProcessEv");
 
     if (symCopProcess)
     {
